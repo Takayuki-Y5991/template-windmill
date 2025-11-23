@@ -1,0 +1,61 @@
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: p@ssw0rd
+      POSTGRES_DB: windmill
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  windmill_server:
+    image: ghcr.io/windmill-labs/windmill-full:latest
+    pull_policy: always
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    environment:
+      - DATABASE_URL=postgres://postgres:p@ssw0rd@db:5432/windmill?sslmode=disable
+      - MODE=server
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      # データディレクトリをマウント
+      - ./data:/data:ro
+      # Windmill設定とワークスペースデータの永続化
+      - windmill_data:/tmp/windmill
+
+  windmill_worker:
+    image: ghcr.io/windmill-labs/windmill-full:latest
+    pull_policy: always
+    restart: unless-stopped
+    environment:
+      - DATABASE_URL=postgres://postgres:p@ssw0rd@db:5432/windmill?sslmode=disable
+      - MODE=worker
+      - WORKER_GROUP=default
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      # データディレクトリをマウント
+      - ./data:/data:ro
+      # Windmill設定とワークスペースデータの永続化
+      - windmill_data:/tmp/windmill
+  lsp:
+    image: ghcr.io/windmill-labs/windmill-lsp:latest
+    restart: unless-stopped
+    ports:
+      - "3001:3001"
+    volumes:
+      - lsp_cache:/root/.cache
+
+volumes:
+  db_data:
+  lsp_cache:
+  windmill_data:
